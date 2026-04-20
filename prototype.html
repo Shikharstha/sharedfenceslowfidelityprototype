@@ -1,0 +1,2275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shared Fences — Lo-Fi Prototype</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #F5F0EB;
+    --card: #FFFFFF;
+    --card-border: #E0D9D0;
+    --amber: #D97706;
+    --amber-dark: #B45309;
+    --green: #16A34A;
+    --text-primary: #1C1917;
+    --text-secondary: #78716C;
+    --text-body: #44403C;
+    --stone-400: #A8A29E;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1C1917;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px 0;
+  }
+
+  /* Phone chrome */
+  .phone {
+    width: 375px;
+    min-height: 700px;
+    background: var(--bg);
+    border-radius: 32px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+
+  .phone-notch {
+    height: 44px;
+    background: var(--text-primary);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 4px;
+  }
+  .phone-notch span {
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .screen {
+    display: none;
+    padding: 16px;
+    min-height: 656px;
+    overflow-y: auto;
+    max-height: 756px;
+  }
+  .screen.active { display: block; }
+
+  /* Typography */
+  h1 { font-size: 22px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; }
+  h2 { font-size: 18px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; }
+  h3 { font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+  .subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 16px; }
+  .section-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--stone-400);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-bottom: 8px;
+    margin-top: 20px;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    background: var(--amber);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+    text-align: center;
+  }
+  .btn-primary:hover { background: var(--amber-dark); }
+
+  .btn-secondary {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+    border: none;
+    font-size: 13px;
+    cursor: pointer;
+    text-align: center;
+    min-height: 44px;
+  }
+
+  .btn-outline {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background: transparent;
+    color: var(--amber);
+    border: 2px solid var(--amber);
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  /* Back nav */
+  .back-btn {
+    background: none;
+    border: none;
+    color: var(--amber);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    margin-bottom: 12px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Avatar */
+  .avatar {
+    border-radius: 50%;
+    background: #D6D3D1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 20px;
+  }
+  .avatar-sm { width: 48px; height: 48px; }
+  .avatar-md { width: 80px; height: 80px; font-size: 32px; }
+  .avatar-lg { width: 120px; height: 120px; font-size: 48px; }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-green { background: #DCFCE7; color: #15803D; }
+  .badge-amber { background: #FEF3C7; color: #92400E; }
+
+  /* Stars */
+  .stars { color: var(--amber); font-size: 14px; }
+
+  /* Flex helpers */
+  .flex { display: flex; }
+  .flex-col { flex-direction: column; }
+  .items-center { align-items: center; }
+  .gap-8 { gap: 8px; }
+  .gap-12 { gap: 12px; }
+  .gap-4 { gap: 4px; }
+
+  /* Neighbor signal */
+  .neighbor-signal {
+    font-size: 13px;
+    color: var(--amber-dark);
+    font-weight: 500;
+  }
+
+  /* Verification strip */
+  .verify-strip {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .verify-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #15803D;
+  }
+
+  /* Quote */
+  .quote {
+    font-style: italic;
+    font-size: 13px;
+    color: #57534E;
+    line-height: 1.5;
+  }
+  .quote-author {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: normal;
+    margin-top: 4px;
+  }
+
+  /* Price box */
+  .price-box {
+    background: #FEF3C7;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    padding: 14px;
+    margin: 12px 0;
+  }
+  .price-big {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .price-context {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  /* Map placeholder */
+  .map-placeholder {
+    background: #E7E5E4;
+    border-radius: 10px;
+    height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    font-size: 13px;
+    position: relative;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+  .map-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--amber);
+    opacity: 0.7;
+  }
+
+  /* Review card */
+  .review-card {
+    padding: 12px 0;
+    border-bottom: 1px solid #F5F0EB;
+  }
+  .review-card:last-child { border-bottom: none; }
+
+  /* Voucher card */
+  .voucher-card {
+    background: #FFFBEB;
+    border-left: 3px solid var(--amber);
+    border-radius: 0 10px 10px 0;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+
+  /* Confirmation checklist */
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    font-size: 14px;
+    color: var(--text-body);
+  }
+  .check-icon {
+    color: var(--green);
+    font-weight: 700;
+    font-size: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* Service tiles */
+  .service-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 16px 0;
+  }
+  .service-tile {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 20px 16px;
+    text-align: center;
+    cursor: pointer;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .service-tile:hover { border-color: var(--amber); }
+  .service-icon {
+    width: 44px;
+    height: 44px;
+    background: #F5F0EB;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+  .service-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  /* Active service badge */
+  .active-service {
+    background: #DCFCE7;
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .active-service-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+  }
+  .active-service-text {
+    font-size: 13px;
+    color: #15803D;
+    font-weight: 500;
+  }
+
+  /* Scope NOT included */
+  .not-included {
+    font-size: 13px;
+    color: var(--text-secondary);
+    padding: 6px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Rating dimension buttons */
+  .dim-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .dim-btn {
+    padding: 10px 14px;
+    border: 1px solid var(--card-border);
+    border-radius: 100px;
+    font-size: 13px;
+    background: var(--card);
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dim-btn.selected {
+    background: #FEF3C7;
+    border-color: var(--amber);
+    color: var(--amber-dark);
+  }
+
+  /* Star rating interactive */
+  .star-rate {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .star-rate span {
+    font-size: 32px;
+    cursor: pointer;
+    color: #D6D3D1;
+  }
+  .star-rate span.filled { color: var(--amber); }
+
+  /* Source breakdown */
+  .source-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--text-body);
+    padding: 4px 0;
+  }
+
+  /* Email preview */
+  .email-preview {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 14px;
+    margin: 12px 0;
+    font-size: 13px;
+    color: var(--text-body);
+    line-height: 1.6;
+  }
+  .email-field {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+  }
+  .email-field strong { color: var(--text-body); }
+
+  /* Status steps */
+  .status-steps {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 16px 0;
+  }
+  .status-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1;
+    position: relative;
+  }
+  .status-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .status-dot.done { background: var(--green); color: #fff; }
+  .status-dot.current { background: var(--amber); color: #fff; }
+  .status-dot.pending { background: #E7E5E4; color: var(--text-secondary); }
+  .status-label { font-size: 11px; color: var(--text-secondary); text-align: center; }
+  .status-line {
+    position: absolute;
+    top: 14px;
+    left: calc(50% + 14px);
+    width: calc(100% - 28px);
+    height: 2px;
+    background: #E7E5E4;
+  }
+  .status-line.done { background: var(--green); }
+
+  /* Owner story */
+  .owner-story {
+    background: #FFFBEB;
+    border-radius: 10px;
+    padding: 16px;
+    margin: 12px 0;
+  }
+  .owner-story p {
+    font-style: italic;
+    font-size: 14px;
+    color: #57534E;
+    line-height: 1.6;
+  }
+  .owner-story .sig {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-top: 8px;
+    font-size: 13px;
+  }
+
+  /* Neighborhood indicator */
+  .neighborhood-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+  .neighborhood-bar span {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  /* Response time */
+  .response-time {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 6px;
+  }
+
+  /* Provider card on shortlist */
+  .provider-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+    cursor: pointer;
+  }
+  .provider-card:hover { border-color: var(--amber); }
+
+  /* Divider */
+  .divider { border-top: 1px solid #E7E5E4; margin: 16px 0; }
+
+  /* Next visit box */
+  .next-visit {
+    background: #EFF6FF;
+    border-radius: 10px;
+    padding: 14px;
+    margin: 12px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .next-visit-icon { font-size: 20px; }
+  .next-visit-text { font-size: 14px; color: #1E40AF; font-weight: 500; }
+
+  /* Screen 5B — Request sent state */
+  .sent-confirmation {
+    text-align: center;
+    padding: 40px 16px;
+  }
+  .sent-icon {
+    font-size: 56px;
+    margin-bottom: 16px;
+  }
+
+  /* Multi-select checkbox */
+  .select-check {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--card-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    background: var(--card);
+    font-size: 13px;
+    color: transparent;
+    transition: all 0.15s ease;
+  }
+  .provider-card.selected .select-check {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #fff;
+  }
+  .provider-card.selected {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 1px var(--amber);
+  }
+
+  /* Floating multi-select bar */
+  .multi-select-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--text-primary);
+    padding: 14px 16px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 0 0 32px 32px;
+    z-index: 10;
+  }
+  .multi-select-bar.visible { display: flex; }
+  .multi-select-bar .bar-text {
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .multi-select-bar .bar-btn {
+    background: var(--amber);
+    color: #fff;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .multi-select-bar .bar-btn:hover { background: var(--amber-dark); }
+
+  /* Batch request screen cards */
+  .batch-provider {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .batch-provider .batch-email {
+    background: #F5F0EB;
+    border-radius: 8px;
+    padding: 10px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-body);
+    line-height: 1.5;
+  }
+
+  /* Hint text */
+  .select-hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-align: center;
+    margin-bottom: 12px;
+    padding: 6px 12px;
+    background: #FEF3C7;
+    border-radius: 6px;
+  }
+
+  /* ===== CHAT INTERFACE — Claude / ChatGPT style ===== */
+  #screen1 {
+    padding: 0 !important;
+    display: none;
+    flex-direction: column;
+    height: 100%;
+    max-height: 756px;
+    background: #FFFFFF;
+  }
+  #screen1.active { display: flex; }
+
+  /* ---- Header bar ---- */
+  .chat-header {
+    padding: 10px 16px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #F0EDE8;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .chat-model-select {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .chat-model-select:hover { background: #F5F0EB; }
+  .chat-model-select .chevron {
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+  .chat-header-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chat-header-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 16px;
+  }
+  .chat-header-icon:hover { background: #F5F0EB; }
+  .chat-avatar-pill {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--amber), #F59E0B);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  /* ---- Chat body ---- */
+  .chat-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- Empty / welcome state (centered like Claude/ChatGPT) ---- */
+  .chat-welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px 16px;
+    text-align: center;
+  }
+  .chat-welcome-logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--amber), #F59E0B);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    font-size: 22px;
+    color: #fff;
+    font-weight: 800;
+    box-shadow: 0 4px 16px rgba(217,119,6,0.25);
+  }
+  .chat-welcome h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+  .chat-welcome p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    max-width: 280px;
+  }
+  .chat-welcome-suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 300px;
+    margin-top: 20px;
+  }
+  .chat-suggestion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #FAFAF9;
+    border: 1px solid #F0EDE8;
+    border-radius: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+  .chat-suggestion:hover {
+    border-color: var(--amber);
+    background: #FFFBEB;
+  }
+  .chat-suggestion-icon {
+    font-size: 18px;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid #F0EDE8;
+  }
+  .chat-suggestion-text {
+    font-size: 13px;
+    color: var(--text-primary);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .chat-suggestion-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  /* Active service pill in welcome */
+  .chat-active-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+    border-radius: 100px;
+    font-size: 11px;
+    color: #15803D;
+    font-weight: 500;
+    margin-top: 12px;
+  }
+  .chat-active-pill-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* ---- Message thread (shows after first msg) ---- */
+  .chat-thread {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  .chat-thread.active { display: flex; }
+
+  /* Individual message row (full-width like Claude) */
+  .msg-row {
+    padding: 12px 20px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    animation: msgIn 0.3s ease;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .msg-row.user-row {
+    background: transparent;
+  }
+  .msg-row.ai-row {
+    background: #FAFAF9;
+  }
+  .msg-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .msg-icon.ai-icon {
+    background: linear-gradient(135deg, var(--amber), #F59E0B);
+    color: #fff;
+  }
+  .msg-icon.user-icon {
+    background: #E7E5E4;
+    color: var(--text-primary);
+  }
+  .msg-content {
+    flex: 1;
+    min-width: 0;
+  }
+  .msg-sender {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+  }
+  .msg-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-body);
+  }
+  .msg-text strong { color: var(--text-primary); }
+
+  /* Streaming cursor */
+  .streaming-cursor::after {
+    content: '';
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    background: var(--amber);
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    animation: cursorBlink 0.6s step-end infinite;
+  }
+  @keyframes cursorBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Typing / thinking indicator */
+  .thinking-row {
+    padding: 12px 20px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    animation: msgIn 0.3s ease;
+  }
+  .thinking-dots {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .thinking-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--stone-400);
+    animation: dotBounce 1.2s infinite;
+  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes dotBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+  .thinking-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  /* Inline provider cards in chat */
+  .chat-providers-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .chat-provider-mini {
+    background: #FFFFFF;
+    border: 1px solid #F0EDE8;
+    border-radius: 12px;
+    padding: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.15s ease;
+  }
+  .chat-provider-mini:hover {
+    border-color: var(--amber);
+    box-shadow: 0 2px 8px rgba(217,119,6,0.1);
+  }
+  .mini-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 18px;
+  }
+  .mini-info { flex: 1; min-width: 0; }
+  .mini-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+  .mini-biz { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-meta { text-align: right; flex-shrink: 0; }
+  .mini-meta .stars { font-size: 12px; }
+  .mini-neighbors { font-size: 10px; color: var(--amber-dark); font-weight: 500; margin-top: 2px; }
+
+  /* Action chips in thread */
+  .thread-chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    animation: msgIn 0.25s ease;
+  }
+  .thread-chip {
+    padding: 7px 14px;
+    border: 1px solid #E0D9D0;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-body);
+    background: #FFFFFF;
+    cursor: pointer;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s ease;
+  }
+  .thread-chip:hover {
+    border-color: var(--amber);
+    color: var(--amber-dark);
+    background: #FFFBEB;
+  }
+
+  /* ---- Input bar (Claude-style) ---- */
+  .chat-input-bar {
+    padding: 10px 16px 14px;
+    background: #FFFFFF;
+    flex-shrink: 0;
+  }
+  .chat-input-container {
+    background: #FAFAF9;
+    border: 1px solid #E0D9D0;
+    border-radius: 16px;
+    padding: 4px;
+    transition: border-color 0.15s ease;
+  }
+  .chat-input-container:focus-within {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 3px rgba(217,119,6,0.08);
+  }
+  .chat-input-main {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px 6px 12px;
+  }
+  .chat-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    outline: none;
+    color: var(--text-primary);
+    line-height: 1.4;
+    min-height: 20px;
+    font-family: inherit;
+  }
+  .chat-input::placeholder { color: #A8A29E; }
+  .chat-send {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--text-primary);
+    border: none;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+  }
+  .chat-send:hover { background: #44403C; }
+  .chat-input-tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 8px 4px;
+  }
+  .input-tool-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 15px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .input-tool-btn:hover { background: #F0EDE8; color: var(--text-primary); }
+  .chat-footer-text {
+    text-align: center;
+    font-size: 10px;
+    color: var(--stone-400);
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="phone-notch"><span>9:41</span></div>
+
+  <!-- ==================== SCREEN 1: Chat Interface ==================== -->
+  <div id="screen1" class="screen active">
+
+    <!-- Header bar -->
+    <div class="chat-header">
+      <div class="chat-model-select">
+        Shared Fences
+        <span class="chevron">&#9662;</span>
+      </div>
+      <div class="chat-header-right">
+        <div class="chat-header-icon" title="New chat">&#43;</div>
+        <div class="chat-avatar-pill">S</div>
+      </div>
+    </div>
+
+    <!-- Chat body: welcome state + thread -->
+    <div class="chat-body" id="chatBody">
+
+      <!-- Welcome empty state (visible initially) -->
+      <div class="chat-welcome" id="chatWelcome">
+        <div class="chat-welcome-logo">SF</div>
+        <h2>Hi, Sarah</h2>
+        <p>What's going on at home? I'll match you with trusted providers your neighbors already use.</p>
+
+        <div class="chat-active-pill">
+          <div class="chat-active-pill-dot"></div>
+          Pest control active &mdash; next visit June 3
+        </div>
+
+        <div class="chat-welcome-suggestions">
+          <div class="chat-suggestion" onclick="sendChip('My lawn is getting out of control and needs mowing','lawn')">
+            <div class="chat-suggestion-icon">&#127807;</div>
+            <div>
+              <div class="chat-suggestion-text">Lawn mowing</div>
+              <div class="chat-suggestion-sub">Find a trusted lawn care provider</div>
+            </div>
+          </div>
+          <div class="chat-suggestion" onclick="sendChip('I keep seeing bugs around the house, need pest control','pest')">
+            <div class="chat-suggestion-icon">&#128030;</div>
+            <div>
+              <div class="chat-suggestion-text">Pest control</div>
+              <div class="chat-suggestion-sub">Interior &amp; exterior treatment</div>
+            </div>
+          </div>
+          <div class="chat-suggestion" onclick="sendChip('My gutters are clogged and need cleaning before the rain','gutter')">
+            <div class="chat-suggestion-icon">&#127782;&#65039;</div>
+            <div>
+              <div class="chat-suggestion-text">Gutter cleaning</div>
+              <div class="chat-suggestion-sub">Seasonal cleaning &amp; maintenance</div>
+            </div>
+          </div>
+          <div class="chat-suggestion" onclick="sendChip('Lawn needs weed treatment and fertilizer this season','treatment')">
+            <div class="chat-suggestion-icon">&#129716;</div>
+            <div>
+              <div class="chat-suggestion-text">Lawn treatment</div>
+              <div class="chat-suggestion-sub">Fertilizer, weed control, aeration</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Message thread (hidden initially, shown after first message) -->
+      <div class="chat-thread" id="chatThread"></div>
+
+    </div>
+
+    <!-- Input bar -->
+    <div class="chat-input-bar">
+      <div class="chat-input-container">
+        <div class="chat-input-main">
+          <input class="chat-input" id="chatInput" type="text" placeholder="What do you need help with?" onkeydown="if(event.key==='Enter')sendChat()">
+          <button class="chat-send" onclick="sendChat()" title="Send">&#8593;</button>
+        </div>
+        <div class="chat-input-tools">
+          <button class="input-tool-btn" title="Attach photo">&#128247;</button>
+          <button class="input-tool-btn" title="Voice input">&#127908;</button>
+          <button class="input-tool-btn" title="Location">&#128205;</button>
+        </div>
+      </div>
+      <div class="chat-footer-text">Shared Fences AI &middot; Parkside HOA, Bentonville AR</div>
+    </div>
+
+  </div>
+
+  <!-- ==================== SCREEN 2: Curated Provider Shortlist ==================== -->
+  <div id="screen2" class="screen">
+    <button class="back-btn" onclick="showScreen('screen1')">&#8592; Back</button>
+    <div class="section-label">Pest Control</div>
+    <h2>Top 3 for your neighborhood</h2>
+    <p class="subtitle">Curated from Google, Nextdoor &amp; Facebook reviews</p>
+    <div class="select-hint">Tap the circle to select providers, or tap the card to view profile</div>
+
+    <!-- Provider 1 -->
+    <div class="provider-card" data-provider="marcus" data-list="pest">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'pest')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#D4B896;">&#128104;</div>
+        <div style="flex:1;" onclick="showScreen('screen3')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">Marcus Bell</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">Bell Lawn &amp; Landscape</div>
+            </div>
+            <div class="stars">&#9733; 4.9</div>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Based on Google, Nextdoor, Facebook</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-amber">Neighborhood Partner</span>
+        <span class="neighbor-signal">&#127968; 7 neighbors</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"Marcus always texts when he's 20 min out. No surprises."</p>
+      <div class="quote-author">— Jennifer, Oak St.</div>
+      <div class="response-time">Typically responds in 2 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;" onclick="showScreen('screen3')">View Profile &#8594;</div>
+    </div>
+
+    <!-- Provider 2 -->
+    <div class="provider-card" data-provider="diana" data-list="pest">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'pest')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#C4A882;">&#128105;</div>
+        <div style="flex:1;" onclick="showScreen('screen3-diana')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">Diana Reyes</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">Reyes Pest Solutions</div>
+            </div>
+            <div class="stars">&#9733; 4.7</div>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Based on Google, Nextdoor, Facebook</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-green">&#10003; Verified &amp; Insured</span>
+        <span class="neighbor-signal">&#127968; 3 neighbors</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"She explained every step and showed me the entry points."</p>
+      <div class="quote-author">— Tom, Elm Ave.</div>
+      <div class="response-time">Typically responds in 3 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;" onclick="showScreen('screen3-diana')">View Profile &#8594;</div>
+    </div>
+
+    <!-- Provider 3 -->
+    <div class="provider-card" data-provider="kevin" data-list="pest">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'pest')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#B8A88A;">&#128104;</div>
+        <div style="flex:1;" onclick="showScreen('screen3')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">Kevin Park</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">NWA Gutter Pros</div>
+            </div>
+            <div class="stars">&#9733; 4.6</div>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Based on Google, Nextdoor, Facebook</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-green">&#10003; Licensed &amp; Insured</span>
+        <span class="neighbor-signal">&#127968; 1 neighbor</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"Fair price, showed up exactly when he said."</p>
+      <div class="quote-author">— Rachel, Maple St.</div>
+      <div class="response-time">Typically responds in 4 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;" onclick="showScreen('screen3')">View Profile &#8594;</div>
+    </div>
+
+    <button class="btn-secondary">See more options</button>
+
+    <!-- Floating multi-select bar -->
+    <div class="multi-select-bar" id="bar-pest">
+      <span class="bar-text"><span id="bar-pest-count">0</span> selected</span>
+      <button class="bar-btn" onclick="showBatchRequest('pest')">Request Quotes</button>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 3: Provider Trust Profile (Marcus) ==================== -->
+  <div id="screen3" class="screen">
+    <button class="back-btn" onclick="showScreen('screen2')">&#8592; Back</button>
+
+    <!-- Hero -->
+    <div style="text-align:center;margin-bottom:16px;">
+      <div class="avatar avatar-lg" style="margin:0 auto 12px;background:#D4B896;font-size:48px;">&#128104;</div>
+      <h2 style="margin-bottom:2px;">Marcus Bell</h2>
+      <div style="font-size:14px;color:var(--text-secondary);">Bell Lawn &amp; Landscape</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">8 years in business &middot; Bentonville, AR</div>
+    </div>
+
+    <!-- Verification strip -->
+    <div class="verify-strip" style="justify-content:center;">
+      <span class="verify-item">&#10003; Licensed</span>
+      <span class="verify-item">&#10003; Insured</span>
+      <span class="verify-item">&#10003; Background Check</span>
+      <span class="verify-item">&#10003; ID Verified</span>
+    </div>
+
+    <!-- Neighborhood map -->
+    <div class="section-label">Neighborhood Activity</div>
+    <div class="map-placeholder">
+      <div class="map-dot" style="top:30px;left:80px;"></div>
+      <div class="map-dot" style="top:60px;left:150px;"></div>
+      <div class="map-dot" style="top:45px;left:220px;"></div>
+      <div class="map-dot" style="top:90px;left:120px;"></div>
+      <div class="map-dot" style="top:80px;left:260px;"></div>
+      <div class="map-dot" style="top:110px;left:180px;"></div>
+      <div class="map-dot" style="top:55px;left:300px;"></div>
+      <span style="position:relative;">7 jobs completed nearby</span>
+    </div>
+
+    <!-- Review summary -->
+    <div class="section-label">Reviews</div>
+    <div class="card">
+      <div class="flex items-center gap-8" style="margin-bottom:8px;">
+        <span class="stars" style="font-size:20px;">&#9733; 4.9</span>
+        <span style="font-size:14px;color:var(--text-secondary);">Aggregated rating</span>
+      </div>
+      <div class="source-row"><span>Google</span><span>&#9733; 4.9</span></div>
+      <div class="source-row"><span>Nextdoor</span><span>&#9733; 4.8</span></div>
+      <div class="source-row"><span>Facebook</span><span>&#9733; 5.0</span></div>
+    </div>
+
+    <!-- Top 3 reviews -->
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">Jennifer, Oak St.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 5.0</span>
+      </div>
+      <p class="quote">"Marcus always texts when he's 20 min out. No surprises. Yard looks amazing every single time."</p>
+    </div>
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">David, Pine Dr.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 5.0</span>
+      </div>
+      <p class="quote">"Switched to Marcus after a bad experience elsewhere. Night and day. He actually listens."</p>
+    </div>
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">Amy, Birch Ln.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 4.8</span>
+      </div>
+      <p class="quote">"Best price in the neighborhood and quality never dips. 3 years running."</p>
+    </div>
+
+    <!-- Provider response -->
+    <div style="margin-left:36px;background:#F5F0EB;border-radius:8px;padding:10px;margin-top:4px;margin-bottom:12px;">
+      <div style="font-size:12px;font-weight:600;color:var(--text-primary);margin-bottom:4px;">Marcus responded:</div>
+      <p style="font-size:13px;color:var(--text-body);line-height:1.5;">"Thanks Amy! Consistency is what we're about. See you next month."</p>
+    </div>
+
+    <!-- Neighbor Voucher (Screen 4 inline) -->
+    <div class="section-label">Neighbor Vouchers</div>
+    <div class="voucher-card" onclick="showScreen('screen4')">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;background:#D4B896;">&#127968;</div>
+        <span style="font-size:13px;font-weight:600;">Sarah on Maple St.</span>
+        <span class="badge badge-green" style="font-size:10px;padding:2px 6px;">HOA Verified</span>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Lawn mowing — Spring 2025</div>
+      <p style="font-size:13px;color:var(--text-body);">"Marcus is the real deal. My yard has never looked better."</p>
+      <div class="stars" style="margin-top:6px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+    </div>
+
+    <!-- Owner's Story -->
+    <div class="section-label">Owner's Story</div>
+    <div class="owner-story">
+      <p>"I started Bell Lawn & Landscape in 2017 after 10 years in commercial landscaping. I personally inspect every job. You'll always know who is at your door."</p>
+      <div class="sig">— Marcus Bell, Owner</div>
+    </div>
+
+    <!-- Job Scope -->
+    <div class="section-label">What's Included</div>
+    <div class="card">
+      <div class="check-item"><span class="check-icon">&#10003;</span> Full yard mow — front &amp; back</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Edge trimming along walkways &amp; beds</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Blow off driveway &amp; sidewalks</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Bag &amp; remove clippings</div>
+      <div class="divider"></div>
+      <div class="not-included"><span style="color:#DC2626;">&#10005;</span> Hedge trimming — available as add-on</div>
+    </div>
+
+    <!-- Pricing (shown HERE after trust established) -->
+    <div class="section-label">Pricing</div>
+    <div class="price-box">
+      <div class="price-big">$45<span style="font-size:14px;font-weight:400;color:var(--text-secondary);">/visit</span></div>
+      <div class="price-context">Typical range in your area: $35–$55. This provider: $45.</div>
+    </div>
+
+    <button class="btn-primary" onclick="showScreen('screen5')" style="margin-top:16px;">Request Marcus Bell</button>
+    <button class="btn-secondary" onclick="showScreen('screen2')">Go back</button>
+  </div>
+
+  <!-- ==================== SCREEN 3B: Provider Trust Profile (Diana) ==================== -->
+  <div id="screen3-diana" class="screen">
+    <button class="back-btn" onclick="showScreen('screen2')">&#8592; Back</button>
+
+    <div style="text-align:center;margin-bottom:16px;">
+      <div class="avatar avatar-lg" style="margin:0 auto 12px;background:#C4A882;font-size:48px;">&#128105;</div>
+      <h2 style="margin-bottom:2px;">Diana Reyes</h2>
+      <div style="font-size:14px;color:var(--text-secondary);">Reyes Pest Solutions</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">5 years in business &middot; Fayetteville, AR</div>
+    </div>
+
+    <div class="verify-strip" style="justify-content:center;">
+      <span class="verify-item">&#10003; Licensed</span>
+      <span class="verify-item">&#10003; Insured</span>
+      <span class="verify-item">&#10003; Background Check</span>
+      <span class="verify-item">&#10003; ID Verified</span>
+    </div>
+
+    <div class="section-label">Neighborhood Activity</div>
+    <div class="map-placeholder">
+      <div class="map-dot" style="top:40px;left:120px;"></div>
+      <div class="map-dot" style="top:70px;left:200px;"></div>
+      <div class="map-dot" style="top:95px;left:160px;"></div>
+      <span style="position:relative;">3 jobs completed nearby</span>
+    </div>
+
+    <div class="section-label">Reviews</div>
+    <div class="card">
+      <div class="flex items-center gap-8" style="margin-bottom:8px;">
+        <span class="stars" style="font-size:20px;">&#9733; 4.7</span>
+        <span style="font-size:14px;color:var(--text-secondary);">Aggregated rating</span>
+      </div>
+      <div class="source-row"><span>Google</span><span>&#9733; 4.7</span></div>
+      <div class="source-row"><span>Nextdoor</span><span>&#9733; 4.8</span></div>
+      <div class="source-row"><span>Facebook</span><span>&#9733; 4.6</span></div>
+    </div>
+
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">Tom, Elm Ave.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 5.0</span>
+      </div>
+      <p class="quote">"She explained every step and actually showed me where the entry points were."</p>
+    </div>
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">Lisa, Cedar Ct.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 4.8</span>
+      </div>
+      <p class="quote">"First pest company that actually told me what they were spraying and why."</p>
+    </div>
+    <div class="review-card">
+      <div class="flex items-center gap-8" style="margin-bottom:6px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;">&#128100;</div>
+        <span style="font-size:13px;font-weight:500;">Mark, Walnut Rd.</span>
+        <span class="stars" style="font-size:12px;">&#9733; 4.5</span>
+      </div>
+      <p class="quote">"Very thorough. She found the ant colony source my last provider missed for months."</p>
+    </div>
+
+    <div class="section-label">Owner's Story</div>
+    <div class="owner-story">
+      <p>"I started Reyes Pest Solutions after seeing too many families get generic spray-and-pray treatments. I personally train every technician and do quarterly ride-alongs."</p>
+      <div class="sig">— Diana Reyes, Owner</div>
+    </div>
+
+    <div class="section-label">What's Included</div>
+    <div class="card">
+      <div class="check-item"><span class="check-icon">&#10003;</span> Interior treatment — all rooms</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Exterior perimeter spray</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Garage &amp; crawlspace check</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Entry point identification &amp; sealing tips</div>
+      <div class="divider"></div>
+      <div class="not-included"><span style="color:#DC2626;">&#10005;</span> Termite treatment — separate service</div>
+    </div>
+
+    <div class="section-label">Pricing</div>
+    <div class="price-box">
+      <div class="price-big">$89<span style="font-size:14px;font-weight:400;color:var(--text-secondary);">/quarter</span></div>
+      <div class="price-context">Typical range in your area: $75–$120. This provider: $89.</div>
+    </div>
+
+    <button class="btn-primary" onclick="showScreen('screen5-diana')" style="margin-top:16px;">Request Diana Reyes</button>
+    <button class="btn-secondary" onclick="showScreen('screen2')">Go back</button>
+  </div>
+
+  <!-- ==================== SCREEN 4: Neighbor Voucher Card ==================== -->
+  <div id="screen4" class="screen">
+    <button class="back-btn" onclick="showScreen('screen3')">&#8592; Back</button>
+    <div class="section-label">Neighbor Voucher</div>
+    <h2>Verified Neighbor Endorsement</h2>
+    <p class="subtitle">From a verified resident in your neighborhood</p>
+
+    <div class="voucher-card" style="margin-top:16px;">
+      <div class="flex items-center gap-8" style="margin-bottom:10px;">
+        <div class="avatar" style="width:44px;height:44px;font-size:18px;background:#D4B896;">&#127968;</div>
+        <div>
+          <div style="font-size:15px;font-weight:600;color:var(--text-primary);">Sarah on Maple St.</div>
+          <div class="flex items-center gap-4">
+            <span class="badge badge-green" style="font-size:10px;padding:2px 6px;">HOA Verified</span>
+            <span style="font-size:12px;color:var(--text-secondary);">Parkside HOA</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">Lawn mowing — Spring 2025</div>
+
+      <p style="font-size:15px;color:var(--text-body);line-height:1.6;margin-bottom:10px;">"Marcus is the real deal. My yard has never looked better. He's consistent, always on time, and genuinely cares."</p>
+
+      <div class="stars" style="font-size:18px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3 style="font-size:14px;">Why neighbor vouchers matter</h3>
+      <p style="font-size:13px;color:var(--text-body);line-height:1.5;margin-top:8px;">
+        Unlike anonymous online reviews, this voucher comes from a verified resident on your street.
+        They live with the same standards and expectations you do.
+      </p>
+    </div>
+
+    <button class="btn-outline" onclick="showScreen('screen3')" style="margin-top:16px;">Back to Marcus's Profile</button>
+  </div>
+
+  <!-- ==================== SCREEN 5: Job Confirmation (Marcus) ==================== -->
+  <div id="screen5" class="screen">
+    <button class="back-btn" onclick="showScreen('screen3')">&#8592; Back</button>
+    <div class="section-label">Review Your Request</div>
+    <h2>Confirm &amp; Send Request</h2>
+
+    <!-- Provider face + name -->
+    <div class="flex items-center gap-12" style="margin:16px 0;">
+      <div class="avatar avatar-sm" style="background:#D4B896;">&#128104;</div>
+      <div>
+        <h3 style="margin-bottom:0;">Marcus Bell</h3>
+        <div style="font-size:13px;color:var(--text-secondary);">Bell Lawn &amp; Landscape</div>
+      </div>
+    </div>
+
+    <!-- Scope -->
+    <div class="section-label" style="margin-top:12px;">Job Scope</div>
+    <div class="card">
+      <div class="check-item"><span class="check-icon">&#10003;</span> Full yard mow — front &amp; back</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Edge trimming along walkways &amp; beds</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Blow off driveway &amp; sidewalks</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Bag &amp; remove clippings</div>
+      <div class="divider"></div>
+      <div class="not-included"><span style="color:#DC2626;">&#10005;</span> Hedge trimming not included</div>
+    </div>
+
+    <!-- Schedule -->
+    <div class="section-label">Service Date</div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:600;color:var(--text-primary);">Tuesday, June 3rd</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">Between 8:00 AM – 10:00 AM</div>
+    </div>
+
+    <!-- Price -->
+    <div class="price-box">
+      <div class="flex items-center" style="justify-content:space-between;">
+        <div class="price-big">$45</div>
+        <div style="font-size:12px;color:var(--text-secondary);text-align:right;">per visit</div>
+      </div>
+      <div style="font-size:13px;color:var(--text-body);margin-top:8px;font-weight:500;">This is the final price. No add-ons without your approval.</div>
+    </div>
+
+    <!-- Commitment -->
+    <div style="font-size:13px;color:var(--text-secondary);margin:8px 0;">Bi-weekly recurring — cancel anytime with 7 days notice</div>
+
+    <!-- Email preview -->
+    <div class="section-label">Request Preview</div>
+    <div class="email-preview">
+      <div class="email-field"><strong>To:</strong> Marcus Bell via Shared Fences</div>
+      <div class="email-field"><strong>From:</strong> Sarah (Parkside HOA)</div>
+      <div style="margin-top:10px;">
+        Hi Marcus,<br><br>
+        I'd like to request lawn mowing service at my home in Parkside HOA, Bentonville.<br><br>
+        <strong>Service:</strong> Full yard mow (bi-weekly)<br>
+        <strong>Preferred start:</strong> Tuesday, June 3rd, 8–10 AM<br>
+        <strong>Price:</strong> $45/visit<br><br>
+        Looking forward to hearing from you!
+      </div>
+    </div>
+
+    <button class="btn-primary" onclick="showScreen('screen5-sent')" style="margin-top:12px;">Send Request</button>
+    <button class="btn-secondary" onclick="showScreen('screen3')">Go back</button>
+  </div>
+
+  <!-- ==================== SCREEN 5B: Request Sent ==================== -->
+  <div id="screen5-sent" class="screen">
+    <div class="sent-confirmation">
+      <div class="sent-icon">&#9989;</div>
+      <h2>Request Sent!</h2>
+      <p style="font-size:14px;color:var(--text-secondary);margin-top:8px;">Your request was sent to Marcus Bell.<br>He typically responds in 2 hours.</p>
+    </div>
+
+    <div class="status-steps">
+      <div class="status-step">
+        <div class="status-dot done">&#10003;</div>
+        <span class="status-label">Sent</span>
+        <div class="status-line done"></div>
+      </div>
+      <div class="status-step">
+        <div class="status-dot current">2</div>
+        <span class="status-label">Provider<br>Reviewing</span>
+        <div class="status-line"></div>
+      </div>
+      <div class="status-step">
+        <div class="status-dot pending">3</div>
+        <span class="status-label">Confirmed</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <div class="flex items-center gap-12">
+        <div class="avatar avatar-sm" style="background:#D4B896;">&#128104;</div>
+        <div>
+          <h3 style="margin-bottom:2px;">Marcus Bell</h3>
+          <div style="font-size:13px;color:var(--text-secondary);">Lawn mowing &middot; Tue Jun 3 &middot; $45</div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-outline" onclick="showScreen('screen6')" style="margin-top:20px;">Preview: Job Complete Screen</button>
+    <button class="btn-secondary" onclick="showScreen('screen1')">Back to Home</button>
+  </div>
+
+  <!-- ==================== SCREEN 5C: Job Confirmation (Diana) ==================== -->
+  <div id="screen5-diana" class="screen">
+    <button class="back-btn" onclick="showScreen('screen3-diana')">&#8592; Back</button>
+    <div class="section-label">Review Your Request</div>
+    <h2>Confirm &amp; Send Request</h2>
+
+    <div class="flex items-center gap-12" style="margin:16px 0;">
+      <div class="avatar avatar-sm" style="background:#C4A882;">&#128105;</div>
+      <div>
+        <h3 style="margin-bottom:0;">Diana Reyes</h3>
+        <div style="font-size:13px;color:var(--text-secondary);">Reyes Pest Solutions</div>
+      </div>
+    </div>
+
+    <div class="section-label" style="margin-top:12px;">Job Scope</div>
+    <div class="card">
+      <div class="check-item"><span class="check-icon">&#10003;</span> Interior treatment — all rooms</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Exterior perimeter spray</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Garage &amp; crawlspace check</div>
+      <div class="check-item"><span class="check-icon">&#10003;</span> Entry point identification &amp; sealing tips</div>
+      <div class="divider"></div>
+      <div class="not-included"><span style="color:#DC2626;">&#10005;</span> Termite treatment not included</div>
+    </div>
+
+    <div class="section-label">Service Date</div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:600;color:var(--text-primary);">Thursday, June 5th</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">Between 9:00 AM – 11:00 AM</div>
+    </div>
+
+    <div class="price-box">
+      <div class="flex items-center" style="justify-content:space-between;">
+        <div class="price-big">$89</div>
+        <div style="font-size:12px;color:var(--text-secondary);text-align:right;">per quarter</div>
+      </div>
+      <div style="font-size:13px;color:var(--text-body);margin-top:8px;font-weight:500;">This is the final price. No add-ons without your approval.</div>
+    </div>
+
+    <div style="font-size:13px;color:var(--text-secondary);margin:8px 0;">Quarterly recurring — cancel anytime with 7 days notice</div>
+
+    <div class="section-label">Request Preview</div>
+    <div class="email-preview">
+      <div class="email-field"><strong>To:</strong> Diana Reyes via Shared Fences</div>
+      <div class="email-field"><strong>From:</strong> Sarah (Parkside HOA)</div>
+      <div style="margin-top:10px;">
+        Hi Diana,<br><br>
+        I'd like to request quarterly pest control service at my home in Parkside HOA, Bentonville.<br><br>
+        <strong>Service:</strong> Full pest control (interior + exterior, quarterly)<br>
+        <strong>Preferred start:</strong> Thursday, June 5th, 9–11 AM<br>
+        <strong>Price:</strong> $89/quarter<br><br>
+        Looking forward to hearing from you!
+      </div>
+    </div>
+
+    <button class="btn-primary" onclick="showScreen('screen5-sent')" style="margin-top:12px;">Send Request</button>
+    <button class="btn-secondary" onclick="showScreen('screen3-diana')">Go back</button>
+  </div>
+
+  <!-- ==================== SCREEN 6: Job Done Confirmation + Review ==================== -->
+  <div id="screen6" class="screen">
+    <div style="text-align:center;margin-bottom:16px;">
+      <div style="font-size:40px;margin-bottom:8px;">&#10024;</div>
+      <h2>Job Complete!</h2>
+      <p style="font-size:14px;color:var(--text-secondary);">Marcus Bell finished your lawn service</p>
+    </div>
+
+    <!-- Provider face again -->
+    <div class="card">
+      <div class="flex items-center gap-12">
+        <div class="avatar avatar-sm" style="background:#D4B896;">&#128104;</div>
+        <div>
+          <h3 style="margin-bottom:2px;">Marcus Bell</h3>
+          <div style="font-size:13px;color:var(--text-secondary);">Bell Lawn &amp; Landscape</div>
+          <div style="font-size:12px;color:var(--green);margin-top:2px;">Completed June 3, 2025</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Job summary from provider -->
+    <div class="section-label">Job Summary</div>
+    <div class="card">
+      <p style="font-size:14px;color:var(--text-body);line-height:1.5;">Front and back yard mowed, all edges trimmed along walkways and flower beds, driveway and sidewalk blown clean. Clippings bagged and removed. Noticed a small drainage issue near the back fence — happy to take a look next visit.</p>
+    </div>
+
+    <!-- Completion confirmation -->
+    <div class="section-label">Did Marcus complete the job as described?</div>
+    <div style="display:flex;gap:12px;margin:12px 0;">
+      <button class="btn-primary" style="flex:1;" onclick="document.getElementById('review-section').style.display='block';this.parentElement.style.display='none';">Yes</button>
+      <button class="btn-outline" style="flex:1;background:var(--card);">Report Issue</button>
+    </div>
+
+    <!-- Review section (hidden until YES) -->
+    <div id="review-section" style="display:none;">
+      <div class="section-label">Rate your experience</div>
+      <div class="star-rate">
+        <span class="filled" onclick="setStars(this, 1)">&#9733;</span>
+        <span class="filled" onclick="setStars(this, 2)">&#9733;</span>
+        <span class="filled" onclick="setStars(this, 3)">&#9733;</span>
+        <span class="filled" onclick="setStars(this, 4)">&#9733;</span>
+        <span class="filled" onclick="setStars(this, 5)">&#9733;</span>
+      </div>
+
+      <div class="section-label">Quick feedback</div>
+      <div class="dim-grid">
+        <button class="dim-btn selected" onclick="this.classList.toggle('selected')">&#9200; Arrived on time</button>
+        <button class="dim-btn selected" onclick="this.classList.toggle('selected')">&#10004; Did what was promised</button>
+        <button class="dim-btn" onclick="this.classList.toggle('selected')">&#128172; Communicated clearly</button>
+        <button class="dim-btn selected" onclick="this.classList.toggle('selected')">&#128176; Price matched quote</button>
+        <button class="dim-btn" onclick="this.classList.toggle('selected')">&#127969; Would recommend</button>
+      </div>
+
+      <button class="btn-primary" style="margin-top:12px;" onclick="document.getElementById('review-section').innerHTML='<div style=\'text-align:center;padding:20px;\'><div style=\'font-size:32px;margin-bottom:8px;\'>&#128077;</div><p style=\'font-size:15px;font-weight:600;color:var(--text-primary);\'>Review submitted!</p><p style=\'font-size:13px;color:var(--text-secondary);margin-top:4px;\'>Scores are revealed after both parties submit.</p></div>'">Submit Review</button>
+    </div>
+
+    <!-- Next visit -->
+    <div class="next-visit">
+      <span class="next-visit-icon">&#128197;</span>
+      <span class="next-visit-text">Next lawn mowing: June 17, 2025</span>
+    </div>
+
+    <!-- Voucher prompt -->
+    <div class="voucher-card" style="margin-top:12px;">
+      <h3 style="font-size:14px;margin-bottom:6px;">Happy with Marcus?</h3>
+      <p style="font-size:13px;color:var(--text-body);margin-bottom:10px;">Vouch for him so your neighbors can find him too.</p>
+      <button class="btn-outline" style="font-size:14px;">Vouch for Marcus</button>
+    </div>
+
+    <button class="btn-secondary" onclick="showScreen('screen1')">Back to Home</button>
+  </div>
+
+  <!-- ==================== SCREEN 2 (Lawn variant) ==================== -->
+  <div id="screen2-lawn" class="screen">
+    <button class="back-btn" onclick="showScreen('screen1')">&#8592; Back</button>
+    <div class="section-label">Lawn Mowing</div>
+    <h2>Top 3 for your neighborhood</h2>
+    <p class="subtitle">Curated from Google, Nextdoor &amp; Facebook reviews</p>
+    <div class="select-hint">Tap the circle to select providers, or tap the card to view profile</div>
+
+    <div class="provider-card" data-provider="marcus-lawn" data-list="lawn">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'lawn')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#D4B896;">&#128104;</div>
+        <div style="flex:1;" onclick="showScreen('screen3')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">Marcus Bell</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">Bell Lawn &amp; Landscape</div>
+            </div>
+            <div class="stars">&#9733; 4.9</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-amber">Neighborhood Partner</span>
+        <span class="neighbor-signal">&#127968; 7 neighbors</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"Marcus always texts when he's 20 min out. No surprises."</p>
+      <div class="quote-author">— Jennifer, Oak St.</div>
+      <div class="response-time">Typically responds in 2 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;" onclick="showScreen('screen3')">View Profile &#8594;</div>
+    </div>
+
+    <div class="provider-card" data-provider="james-lawn" data-list="lawn">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'lawn')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#A8977A;">&#128104;</div>
+        <div style="flex:1;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">James Holden</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">Holden's Yard Care</div>
+            </div>
+            <div class="stars">&#9733; 4.7</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-green">&#10003; Licensed &amp; Insured</span>
+        <span class="neighbor-signal">&#127968; 2 neighbors</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"Very detail-oriented. My lawn has never been this even."</p>
+      <div class="quote-author">— Mike, Ash Dr.</div>
+      <div class="response-time">Typically responds in 4 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;">View Profile &#8594;</div>
+    </div>
+
+    <div class="provider-card" data-provider="carlos-lawn" data-list="lawn">
+      <div class="flex items-center gap-12">
+        <div class="select-check" onclick="event.stopPropagation();toggleProvider(this.closest('.provider-card'),'lawn')">&#10003;</div>
+        <div class="avatar avatar-sm" style="background:#C0B090;">&#128104;</div>
+        <div style="flex:1;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+              <h3 style="margin-bottom:2px;">Carlos Vega</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">Vega Landscaping</div>
+            </div>
+            <div class="stars">&#9733; 4.5</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="flex items-center gap-8">
+        <span class="badge badge-green">&#10003; Verified &amp; Insured</span>
+        <span class="neighbor-signal">&#127968; 1 neighbor</span>
+      </div>
+      <p class="quote" style="margin-top:10px;">"Reliable and affordable. Been using him all season."</p>
+      <div class="quote-author">— Priya, Oak St.</div>
+      <div class="response-time">Typically responds in 3 hrs</div>
+      <div style="margin-top:10px;text-align:right;color:var(--amber);font-weight:600;font-size:14px;">View Profile &#8594;</div>
+    </div>
+
+    <button class="btn-secondary">See more options</button>
+
+    <div class="multi-select-bar" id="bar-lawn">
+      <span class="bar-text"><span id="bar-lawn-count">0</span> selected</span>
+      <button class="bar-btn" onclick="showBatchRequest('lawn')">Request Quotes</button>
+    </div>
+  </div>
+
+  <!-- ==================== BATCH REQUEST SCREEN ==================== -->
+  <div id="screen-batch" class="screen">
+    <button class="back-btn" id="batch-back-btn" onclick="showScreen('screen2')">&#8592; Back</button>
+    <div class="section-label">Quote Request</div>
+    <h2>Request Quotes from All</h2>
+    <p class="subtitle">One request sent to each selected provider simultaneously</p>
+
+    <div id="batch-providers"></div>
+
+    <div class="section-label" style="margin-top:16px;">Service Details</div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:600;color:var(--text-primary);" id="batch-service-label">Pest Control</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">Parkside HOA, Bentonville AR</div>
+    </div>
+
+    <div class="section-label">Preferred Date</div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:600;color:var(--text-primary);">Week of June 2nd</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">Flexible within the week — providers will confirm their availability</div>
+    </div>
+
+    <div style="background:#FEF3C7;border-radius:10px;padding:14px;margin:16px 0;">
+      <div style="font-size:14px;font-weight:600;color:var(--text-primary);margin-bottom:6px;">How this works</div>
+      <div style="font-size:13px;color:var(--text-body);line-height:1.6;">
+        Each provider receives your request with your service needs and preferred dates. They'll each respond with their availability and quote. You choose the one that fits best — no commitment until you confirm.
+      </div>
+    </div>
+
+    <button class="btn-primary" id="batch-send-btn" onclick="showScreen('screen-batch-sent')">Send All Requests</button>
+    <button class="btn-secondary" id="batch-cancel-btn">Go back</button>
+  </div>
+
+  <!-- ==================== BATCH SENT CONFIRMATION ==================== -->
+  <div id="screen-batch-sent" class="screen">
+    <div class="sent-confirmation">
+      <div class="sent-icon">&#9989;</div>
+      <h2>Requests Sent!</h2>
+      <p style="font-size:14px;color:var(--text-secondary);margin-top:8px;" id="batch-sent-subtitle">Quotes requested from 2 providers.</p>
+    </div>
+
+    <div id="batch-sent-providers"></div>
+
+    <div style="background:#F5F0EB;border-radius:10px;padding:14px;margin:16px 0;">
+      <div style="font-size:14px;font-weight:600;color:var(--text-primary);margin-bottom:4px;">What happens next</div>
+      <div style="font-size:13px;color:var(--text-body);line-height:1.6;">
+        Each provider will respond with their quote and availability. We'll notify you as responses come in so you can compare and choose.
+      </div>
+    </div>
+
+    <button class="btn-secondary" onclick="showScreen('screen1')">Back to Home</button>
+  </div>
+
+</div>
+
+<script>
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    const target = document.getElementById(id);
+    if (target) {
+      target.classList.add('active');
+      target.scrollTop = 0;
+    }
+  }
+
+  function setStars(el, rating) {
+    const stars = el.parentElement.children;
+    for (let i = 0; i < stars.length; i++) {
+      stars[i].classList.toggle('filled', i < rating);
+    }
+  }
+
+  /* ---- Chat logic ---- */
+
+  const chatThread = document.getElementById('chatThread');
+  const chatWelcome = document.getElementById('chatWelcome');
+  const chatBody = document.getElementById('chatBody');
+
+  const chatFlows = {
+    lawn: {
+      thinking: 'Searching providers near Parkside HOA',
+      stream: `I found **3 trusted lawn care providers** that your neighbors on this street already use. Here's who I'd recommend:`,
+      providers: [
+        { name: 'Marcus Bell', biz: 'Bell Lawn & Landscape', rating: '4.9', neighbors: '7 neighbors', avatar: '&#128104;', bg: '#D4B896' },
+        { name: 'James Holden', biz: "Holden's Yard Care", rating: '4.7', neighbors: '2 neighbors', avatar: '&#128104;', bg: '#A8977A' },
+        { name: 'Carlos Vega', biz: 'Vega Landscaping', rating: '4.5', neighbors: '1 neighbor', avatar: '&#128104;', bg: '#C0B090' },
+      ],
+      followUp: 'You can tap any provider to see their full trust profile with reviews, verification details, and pricing. Want me to compare them for you?',
+      screen: 'screen2-lawn',
+    },
+    pest: {
+      thinking: 'Checking verified pest control providers',
+      stream: `Found **3 pest control providers** with verified reviews from your neighborhood. Each has been vetted across Google, Nextdoor, and Facebook:`,
+      providers: [
+        { name: 'Marcus Bell', biz: 'Bell Lawn & Landscape', rating: '4.9', neighbors: '7 neighbors', avatar: '&#128104;', bg: '#D4B896' },
+        { name: 'Diana Reyes', biz: 'Reyes Pest Solutions', rating: '4.7', neighbors: '3 neighbors', avatar: '&#128105;', bg: '#C4A882' },
+        { name: 'Kevin Park', biz: 'NWA Gutter Pros', rating: '4.6', neighbors: '1 neighbor', avatar: '&#128104;', bg: '#B8A88A' },
+      ],
+      followUp: 'Tap a provider to see their full profile — reviews, verification, scope details, and pricing. I can also request quotes from all three at once.',
+      screen: 'screen2',
+    },
+    gutter: {
+      thinking: 'Finding gutter services in your area',
+      stream: `I found **3 gutter cleaning pros** with strong reviews from homeowners near you:`,
+      providers: [
+        { name: 'Kevin Park', biz: 'NWA Gutter Pros', rating: '4.6', neighbors: '1 neighbor', avatar: '&#128104;', bg: '#B8A88A' },
+        { name: 'Marcus Bell', biz: 'Bell Lawn & Landscape', rating: '4.9', neighbors: '7 neighbors', avatar: '&#128104;', bg: '#D4B896' },
+        { name: 'Diana Reyes', biz: 'Reyes Pest Solutions', rating: '4.7', neighbors: '3 neighbors', avatar: '&#128105;', bg: '#C4A882' },
+      ],
+      followUp: 'Want to view their full profiles or request quotes from all three at once?',
+      screen: 'screen2',
+    },
+    treatment: {
+      thinking: 'Looking up lawn treatment specialists',
+      stream: `Here are **3 lawn treatment specialists** serving Parkside HOA, ranked by neighbor trust:`,
+      providers: [
+        { name: 'Marcus Bell', biz: 'Bell Lawn & Landscape', rating: '4.9', neighbors: '7 neighbors', avatar: '&#128104;', bg: '#D4B896' },
+        { name: 'James Holden', biz: "Holden's Yard Care", rating: '4.7', neighbors: '2 neighbors', avatar: '&#128104;', bg: '#A8977A' },
+        { name: 'Carlos Vega', biz: 'Vega Landscaping', rating: '4.5', neighbors: '1 neighbor', avatar: '&#128104;', bg: '#C0B090' },
+      ],
+      followUp: 'Tap any provider for their trust profile, or I can tell you more about any of them.',
+      screen: 'screen2-lawn',
+    },
+  };
+
+  function detectTopic(text) {
+    const l = text.toLowerCase();
+    if (l.match(/lawn\s*(mow|cut|care|need|look|grown|tall|overgrown|grass)/)) return 'lawn';
+    if (l.match(/pest|bug|ant|roach|spider|insect|termite|mice|rat|rodent|critter/)) return 'pest';
+    if (l.match(/gutter|drain|clog|leaf|leaves|downspout|rain/)) return 'gutter';
+    if (l.match(/treat|weed|fertil|aerat|seed|lawn treatment|crabgrass/)) return 'treatment';
+    if (l.match(/lawn|mow|grass|yard/)) return 'lawn';
+    if (l.match(/clean/)) return 'gutter';
+    return null;
+  }
+
+  function scrollThread() {
+    chatThread.scrollTop = chatThread.scrollHeight;
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  // Activate thread mode (hide welcome)
+  function activateThread() {
+    chatWelcome.style.display = 'none';
+    chatThread.classList.add('active');
+  }
+
+  // Add a user message row
+  function addUserMsg(text) {
+    activateThread();
+    const row = document.createElement('div');
+    row.className = 'msg-row user-row';
+    row.innerHTML = `
+      <div class="msg-icon user-icon">S</div>
+      <div class="msg-content">
+        <div class="msg-sender">Sarah</div>
+        <div class="msg-text">${text}</div>
+      </div>`;
+    chatThread.appendChild(row);
+    scrollThread();
+  }
+
+  // Add thinking indicator
+  function addThinking(label) {
+    const row = document.createElement('div');
+    row.className = 'thinking-row';
+    row.id = 'thinkingRow';
+    row.innerHTML = `
+      <div class="msg-icon ai-icon">SF</div>
+      <div class="thinking-dots"><span></span><span></span><span></span></div>
+      <div class="thinking-label">${label}</div>`;
+    chatThread.appendChild(row);
+    scrollThread();
+  }
+  function removeThinking() {
+    const t = document.getElementById('thinkingRow');
+    if (t) t.remove();
+  }
+
+  // Stream text word by word into an AI message
+  function addAiMsgStreamed(html, callback) {
+    const row = document.createElement('div');
+    row.className = 'msg-row ai-row';
+    row.innerHTML = `
+      <div class="msg-icon ai-icon">SF</div>
+      <div class="msg-content">
+        <div class="msg-sender">Shared Fences</div>
+        <div class="msg-text"><span class="stream-target streaming-cursor"></span></div>
+      </div>`;
+    chatThread.appendChild(row);
+    scrollThread();
+
+    const target = row.querySelector('.stream-target');
+    // Convert **text** to <strong>text</strong>
+    const processed = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const words = processed.split(/(?=<strong>)|(?<=<\/strong>)|\s+/).filter(w => w);
+    let i = 0;
+    const interval = setInterval(() => {
+      if (i < words.length) {
+        target.innerHTML += (i > 0 ? ' ' : '') + words[i];
+        i++;
+        scrollThread();
+      } else {
+        clearInterval(interval);
+        target.classList.remove('streaming-cursor');
+        if (callback) callback();
+      }
+    }, 40);
+    return row;
+  }
+
+  // Add AI message instantly (for follow-ups)
+  function addAiMsg(html) {
+    const processed = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const row = document.createElement('div');
+    row.className = 'msg-row ai-row';
+    row.innerHTML = `
+      <div class="msg-icon ai-icon">SF</div>
+      <div class="msg-content">
+        <div class="msg-sender">Shared Fences</div>
+        <div class="msg-text">${processed}</div>
+      </div>`;
+    chatThread.appendChild(row);
+    scrollThread();
+    return row;
+  }
+
+  // Add provider cards inside an AI row
+  function addProviderCards(providers, screenId) {
+    const row = document.createElement('div');
+    row.className = 'msg-row ai-row';
+    row.style.paddingTop = '0';
+    let cardsHtml = '<div class="msg-content" style="margin-left:40px;"><div class="chat-providers-grid">';
+    providers.forEach(p => {
+      cardsHtml += `
+        <div class="chat-provider-mini" onclick="showScreen('${screenId}')">
+          <div class="mini-avatar" style="background:${p.bg};">${p.avatar}</div>
+          <div class="mini-info">
+            <div class="mini-name">${p.name}</div>
+            <div class="mini-biz">${p.biz}</div>
+          </div>
+          <div class="mini-meta">
+            <div class="stars">&#9733; ${p.rating}</div>
+            <div class="mini-neighbors">&#127968; ${p.neighbors}</div>
+          </div>
+        </div>`;
+    });
+    cardsHtml += '</div></div>';
+    row.innerHTML = cardsHtml;
+    chatThread.appendChild(row);
+    scrollThread();
+  }
+
+  // Add action chips
+  function addActionChips(screenId) {
+    const row = document.createElement('div');
+    row.className = 'msg-row ai-row';
+    row.style.paddingTop = '0';
+    row.innerHTML = `
+      <div class="msg-content" style="margin-left:40px;">
+        <div class="thread-chips">
+          <div class="thread-chip" onclick="showScreen('${screenId}')">&#128269; View all profiles</div>
+          <div class="thread-chip" onclick="showScreen('${screenId}')">&#9878; Compare side-by-side</div>
+          <div class="thread-chip" onclick="showScreen('${screenId}')">&#128228; Request all quotes</div>
+        </div>
+      </div>`;
+    chatThread.appendChild(row);
+    scrollThread();
+  }
+
+  let chatBusy = false;
+
+  function runChatFlow(topic) {
+    if (chatBusy) return;
+    chatBusy = true;
+    const flow = chatFlows[topic];
+
+    // Remove old chips
+    chatThread.querySelectorAll('.thread-chips').forEach(c => c.closest('.msg-row').remove());
+
+    // Step 1: thinking
+    addThinking(flow.thinking);
+
+    setTimeout(() => {
+      removeThinking();
+
+      // Step 2: stream main response
+      addAiMsgStreamed(flow.stream, () => {
+
+        // Step 3: provider cards
+        setTimeout(() => {
+          addProviderCards(flow.providers, flow.screen);
+
+          // Step 4: follow-up + action chips
+          setTimeout(() => {
+            addAiMsg(flow.followUp);
+            setTimeout(() => {
+              addActionChips(flow.screen);
+              chatBusy = false;
+            }, 200);
+          }, 400);
+        }, 300);
+      });
+    }, 1200);
+  }
+
+  function sendChip(text, topic) {
+    if (chatBusy) return;
+    addUserMsg(text);
+    setTimeout(() => runChatFlow(topic), 300);
+  }
+
+  function sendChat() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    if (!text || chatBusy) return;
+    input.value = '';
+
+    addUserMsg(text);
+
+    const topic = detectTopic(text);
+    if (topic) {
+      setTimeout(() => runChatFlow(topic), 300);
+    } else {
+      // Fallback
+      chatBusy = true;
+      addThinking('Understanding your request');
+      setTimeout(() => {
+        removeThinking();
+        addAiMsgStreamed("I'd love to help with that! To find the best providers for you, could you tell me which service you need? Here are the options I can search:", () => {
+          setTimeout(() => {
+            const row = document.createElement('div');
+            row.className = 'msg-row ai-row';
+            row.style.paddingTop = '0';
+            row.innerHTML = `
+              <div class="msg-content" style="margin-left:40px;">
+                <div class="thread-chips">
+                  <div class="thread-chip" onclick="sendChip('I need lawn mowing','lawn')">&#127807; Lawn mowing</div>
+                  <div class="thread-chip" onclick="sendChip('I need pest control','pest')">&#128030; Pest control</div>
+                  <div class="thread-chip" onclick="sendChip('I need gutter cleaning','gutter')">&#127782;&#65039; Gutters</div>
+                  <div class="thread-chip" onclick="sendChip('I need lawn treatment','treatment')">&#129716; Treatment</div>
+                </div>
+              </div>`;
+            chatThread.appendChild(row);
+            scrollThread();
+            chatBusy = false;
+          }, 200);
+        });
+      }, 1000);
+    }
+  }
+
+  /* ---- Multi-select logic ---- */
+
+  // Provider data for batch request rendering
+  const providerData = {
+    'marcus':      { name: 'Marcus Bell',   biz: 'Bell Lawn & Landscape',  avatar: '&#128104;', bg: '#D4B896', resp: '2 hrs' },
+    'diana':       { name: 'Diana Reyes',   biz: 'Reyes Pest Solutions',   avatar: '&#128105;', bg: '#C4A882', resp: '3 hrs' },
+    'kevin':       { name: 'Kevin Park',    biz: 'NWA Gutter Pros',        avatar: '&#128104;', bg: '#B8A88A', resp: '4 hrs' },
+    'marcus-lawn': { name: 'Marcus Bell',   biz: 'Bell Lawn & Landscape',  avatar: '&#128104;', bg: '#D4B896', resp: '2 hrs' },
+    'james-lawn':  { name: 'James Holden',  biz: "Holden's Yard Care",     avatar: '&#128104;', bg: '#A8977A', resp: '4 hrs' },
+    'carlos-lawn': { name: 'Carlos Vega',   biz: 'Vega Landscaping',       avatar: '&#128104;', bg: '#C0B090', resp: '3 hrs' },
+  };
+
+  function toggleProvider(card, listId) {
+    card.classList.toggle('selected');
+    updateBar(listId);
+  }
+
+  function updateBar(listId) {
+    const selected = document.querySelectorAll('#screen2' + (listId === 'lawn' ? '-lawn' : '') + ' .provider-card.selected');
+    const bar = document.getElementById('bar-' + listId);
+    const count = document.getElementById('bar-' + listId + '-count');
+    count.textContent = selected.length;
+    bar.classList.toggle('visible', selected.length > 0);
+  }
+
+  function showBatchRequest(listId) {
+    const screenId = listId === 'lawn' ? 'screen2-lawn' : 'screen2';
+    const cards = document.querySelectorAll('#' + screenId + ' .provider-card.selected');
+    const ids = Array.from(cards).map(c => c.dataset.provider);
+    const serviceLabel = listId === 'lawn' ? 'Lawn Mowing' : 'Pest Control';
+
+    // Set back button
+    document.getElementById('batch-back-btn').onclick = function() { showScreen(screenId); };
+    document.getElementById('batch-cancel-btn').onclick = function() { showScreen(screenId); };
+    document.getElementById('batch-service-label').textContent = serviceLabel;
+
+    // Build provider cards in batch screen
+    const container = document.getElementById('batch-providers');
+    container.innerHTML = '';
+    ids.forEach(id => {
+      const p = providerData[id];
+      if (!p) return;
+      container.innerHTML += `
+        <div class="batch-provider">
+          <div class="flex items-center gap-12">
+            <div class="avatar avatar-sm" style="background:${p.bg};">${p.avatar}</div>
+            <div style="flex:1;">
+              <h3 style="margin-bottom:2px;">${p.name}</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">${p.biz}</div>
+            </div>
+            <span style="font-size:12px;color:var(--text-secondary);">~${p.resp}</span>
+          </div>
+          <div class="batch-email">
+            <strong>To:</strong> ${p.name} via Shared Fences<br>
+            Hi ${p.name.split(' ')[0]}, I'd like a quote for ${serviceLabel.toLowerCase()} service at Parkside HOA, Bentonville. Preferred week of June 2nd. — Sarah
+          </div>
+        </div>`;
+    });
+
+    // Update send button text
+    document.getElementById('batch-send-btn').textContent = 'Send All ' + ids.length + ' Requests';
+
+    // Prepare sent screen
+    document.getElementById('batch-sent-subtitle').textContent = 'Quotes requested from ' + ids.length + ' providers.';
+    const sentContainer = document.getElementById('batch-sent-providers');
+    sentContainer.innerHTML = '';
+    ids.forEach(id => {
+      const p = providerData[id];
+      if (!p) return;
+      sentContainer.innerHTML += `
+        <div class="card" style="margin-bottom:10px;">
+          <div class="flex items-center gap-12">
+            <div class="avatar avatar-sm" style="background:${p.bg};">${p.avatar}</div>
+            <div style="flex:1;">
+              <h3 style="margin-bottom:2px;">${p.name}</h3>
+              <div style="font-size:13px;color:var(--text-secondary);">${p.biz}</div>
+            </div>
+            <span class="badge badge-amber" style="font-size:10px;">Awaiting quote</span>
+          </div>
+        </div>`;
+    });
+
+    showScreen('screen-batch');
+  }
+</script>
+
+</body>
+</html>
